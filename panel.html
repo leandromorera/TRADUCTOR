@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call translator</title>
+<link rel="icon" id="icon" href="data:,">
+<style nonce="{{NONCE}}">
+:root {
+  color-scheme: light dark;
+  --felt: #e1e7e3;
+  --sheet: #f6f9f7;
+  --ink: #14261f;
+  --soft: #506259;
+  --line: #bcc9c1;
+  --mine: #14594a;
+  --alert: #b01526;
+  --band: #46555a;
+  --controls: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  --reading: "Sitka Text", "Sitka", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --felt: #15201b;
+    --sheet: #1d2a24;
+    --ink: #e7efea;
+    --soft: #a2b4aa;
+    --line: #3a4b42;
+    --mine: #86d3b9;
+    --alert: #ff8f98;
+    --band: #37444a;
+  }
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  background: var(--felt);
+  color: var(--ink);
+  font: 16px/1.45 var(--controls);
+}
+button, select, input { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid #f2b632; outline-offset: 2px; }
+
+/* The band: its color is the state of the call */
+.band { background: var(--band); color: #fff; padding: 22px clamp(16px, 4vw, 48px) 26px; }
+.band[data-hears="english"] { background: #14594a; }
+.band[data-hears="voice"] { background: #bd1629; }
+.band-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px 24px; }
+.headline { flex: 1 1 380px; }
+h1 { margin: 0; font-size: clamp(27px, 3.6vw, 42px); line-height: 1.1; font-weight: 600; font-stretch: 88%; text-wrap: balance; }
+.detail { margin: 6px 0 0; max-width: 110ch; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.plain, .strong { min-height: 44px; padding: 8px 18px; border-radius: 6px; border: 2px solid #fff; }
+.plain { background: transparent; color: #fff; }
+.plain:hover { background: rgb(255 255 255 / .14); }
+.strong { background: #fff; color: #14261f; font-weight: 600; }
+.strong:hover { background: #e1e7e3; }
+button:disabled { cursor: default; opacity: .55; }
+
+/* The signal path: the two routes are the switch */
+.path { display: grid; grid-template-columns: minmax(150px, 220px) minmax(36px, 90px) minmax(240px, 400px) minmax(36px, 90px) minmax(150px, 220px); align-items: center; margin-top: 22px; }
+.end:first-child { padding-right: 14px; }
+.end:last-child { padding-left: 14px; }
+.end strong { display: block; font-size: 18px; font-weight: 600; }
+.end span { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.wire { width: 100%; height: 100%; min-height: 138px; overflow: visible; }
+.wire path { fill: none; stroke: #fff; stroke-width: 1.5; stroke-opacity: .45; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.wire path.on { stroke-opacity: 1; stroke-width: calc(4px + 12px * var(--level, 0)); }
+.routes { display: grid; gap: 14px; }
+.route { min-height: 62px; padding: 9px 18px; border-radius: 31px; border: 2px solid rgb(255 255 255 / .6); background: transparent; color: #fff; text-align: left; }
+.route b { display: block; font-size: 18px; font-weight: 600; }
+.route small { display: block; font-size: 14px; }
+.route:not(:disabled):not([aria-checked="true"]):hover { background: rgb(255 255 255 / .16); }
+.route[aria-checked="true"] { background: #fff; border-color: #fff; color: #14594a; opacity: 1; }
+.band[data-hears="voice"] .route[aria-checked="true"] { color: #a81224; }
+
+.meter { position: relative; height: 8px; margin-top: 8px; border-radius: 4px; background: rgb(0 0 0 / .28); overflow: hidden; }
+.meter i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--level, 0)); background: #fff; transition: transform .1s linear; }
+.meter u { position: absolute; top: 0; bottom: 0; left: calc(100% * var(--mark, 0)); width: 2px; background: #f2b632; }
+
+.meeting { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 20px; }
+.meeting label { font-weight: 600; font-size: 18px; }
+.meeting input { flex: 1 1 260px; max-width: 620px; min-height: 44px; padding: 6px 12px; border: 2px solid #fff; border-radius: 6px; background: rgb(0 0 0 / .22); color: #fff; }
+.meeting input::placeholder { color: rgb(255 255 255 / .75); }
+.meeting p { flex: 1 1 100%; margin: 0; font-size: 14px; }
+
+.message { display: flex; align-items: center; gap: 16px; padding: 10px clamp(16px, 4vw, 48px); background: #f2b632; color: #241a00; }
+.message p { margin: 0; flex: 1; }
+.message button { min-height: 36px; padding: 4px 14px; border: 2px solid #241a00; border-radius: 6px; background: transparent; color: inherit; }
+
+.alert { padding: 12px clamp(16px, 4vw, 48px); background: #f2b632; color: #241a00; }
+.alert p { margin: 0; max-width: 110ch; }
+.alert p + p { margin-top: 8px; }
+.alert strong { font-weight: 600; }
+#practice-alert { padding-top: 0; }
+#practice-alert button { min-height: 40px; padding: 4px 16px; border: 2px solid #241a00; border-radius: 6px; background: transparent; color: #241a00; font-weight: 600; }
+
+/* Conversation */
+.desk { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; grid-row: 5; }
+.desk.with-settings { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+.talk { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; position: relative; }
+.talk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px clamp(16px, 4vw, 48px); color: var(--soft); border-bottom: 1px solid var(--line); }
+.talk-head .meter { flex: 0 0 110px; margin: 0; background: var(--line); }
+.talk-head .meter i { background: var(--ink); }
+.listen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; margin-left: auto; color: var(--ink); }
+.listen label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.listen input { accent-color: var(--mine); }
+.listen input[type="checkbox"] { width: 20px; height: 20px; }
+.listen input[type="range"] { width: 110px; }
+.talk-head > button { margin-left: auto; min-height: 36px; padding: 4px 14px; border: 2px solid currentColor; border-radius: 6px; background: transparent; color: var(--ink); }
+.talk-head > button:hover { background: var(--line); }
+.log { margin: 0; padding: 20px clamp(16px, 4vw, 48px) 40px; list-style: none; overflow-y: auto; }
+.entry { display: grid; grid-template-columns: 74px minmax(0, 46em); margin-bottom: 22px; }
+.entry .who { font-size: 14px; color: var(--soft); padding-top: 6px; }
+.entry .who time { display: block; font-size: 13px; font-variant-numeric: tabular-nums; }
+.entry p { margin: 0; font-family: var(--reading); overflow-wrap: anywhere; }
+.entry .main { font-size: clamp(21px, 2.1vw, 27px); line-height: 1.35; }
+.entry .other { font-size: 16px; color: var(--soft); margin-top: 3px; }
+.entry.me { margin-left: clamp(0px, 7vw, 96px); }
+.entry.me .main { font-size: 19px; color: var(--mine); }
+.entry .note { font: 14px/1.4 var(--controls); color: var(--soft); margin-top: 4px; }
+.entry.cancelled .main { text-decoration: line-through; color: var(--soft); }
+.entry.cancelled .note, .entry.untranslated .note { color: var(--alert); }
+.turn { margin: 4px 0 24px; padding-left: 74px; color: var(--mine); font-weight: 600; }
+.turn.voice { color: var(--alert); }
+.empty { padding: 32px clamp(16px, 4vw, 48px); max-width: 64ch; overflow-y: auto; grid-row: 2; }
+.empty h2 { margin: 0 0 12px; font-size: 22px; font-weight: 600; }
+.empty ol { margin: 0; padding-left: 22px; }
+.empty li { margin-bottom: 8px; }
+.latest { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); min-height: 44px; padding: 6px 20px; border: 0; border-radius: 22px; background: var(--ink); color: var(--felt); }
+
+/* Settings */
+.settings { background: var(--sheet); border-left: 1px solid var(--line); padding: 20px 24px 0; overflow-y: auto; }
+.settings h2 { margin: 0 0 16px; font-size: 22px; font-weight: 600; }
+.field { margin-bottom: 18px; }
+.field label { display: block; font-weight: 600; margin-bottom: 4px; }
+.field select, .field input[type="range"] { width: 100%; }
+.field select { min-height: 42px; padding: 6px 8px; border: 1px solid var(--soft); border-radius: 6px; background: var(--felt); color: var(--ink); }
+.field input[type="range"] { height: 28px; accent-color: var(--mine); }
+.field p { margin: 4px 0 0; font-size: 14px; color: var(--soft); }
+.field output { float: right; font-weight: 400; }
+.check { display: grid; grid-template-columns: 24px 1fr; gap: 2px 8px; }
+.check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--mine); }
+.check p { grid-column: 2; }
+.own-voice { margin: 8px 0 22px; padding-top: 16px; border-top: 1px solid var(--line); }
+.own-voice h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.own-voice p { margin: 0 0 10px; font-size: 15px; color: var(--soft); }
+.own-voice .read { padding: 12px 14px; border-radius: 6px; background: var(--felt); color: var(--ink); font: 17px/1.55 var(--reading); }
+.own-voice .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.own-voice button { min-height: 40px; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); }
+.own-voice button.go { background: var(--ink); color: var(--felt); font-weight: 600; }
+.own-voice .meter { background: var(--line); margin: 0 0 10px; }
+.own-voice .meter i { background: var(--mine); }
+.save { position: sticky; bottom: 0; background: var(--sheet); padding: 12px 0 20px; border-top: 1px solid var(--line); }
+.save button { width: 100%; min-height: 46px; border: 0; border-radius: 6px; background: var(--ink); color: var(--felt); font-weight: 600; }
+.save p { margin: 8px 0 0; font-size: 14px; color: var(--soft); }
+
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  body { display: block; }
+  .band { padding-block: 14px 16px; }
+  .path { grid-template-columns: 1fr 1fr; gap: 10px 16px; margin-top: 12px; }
+  .wire { display: none; }
+  .routes { grid-column: 1 / -1; grid-row: 1; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .route { border-radius: 12px; padding: 8px 12px; }
+  .route small, .end span { display: none; }
+  .end strong { font-size: 15px; font-weight: 400; }
+  .desk.with-settings { grid-template-columns: minmax(0, 1fr); }
+  .desk.with-settings .talk { display: none; }
+  .settings { border-left: 0; overflow: visible; }
+  .log { overflow: visible; }
+  .entry { grid-template-columns: minmax(0, 1fr); }
+  .entry .who { padding: 0; }
+  .entry .who time { display: inline; margin-left: 6px; }
+  .entry.me { margin-left: 24px; }
+  .turn { padding-left: 0; }
+  .latest { position: fixed; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="band" id="band" data-hears="nothing">
+  <div class="band-top">
+    <div class="headline">
+      <h1 id="headline" aria-live="polite">Connecting</h1>
+      <p class="detail" id="detail"></p>
+    </div>
+    <div class="actions">
+      <button class="strong" id="start" hidden>Start translator</button>
+      <button class="plain" id="stop" hidden>Close translator</button>
+      <button class="plain" id="practice">Practice call</button>
+      <button class="plain" id="open-settings" aria-expanded="false" aria-controls="settings">Settings</button>
+    </div>
+  </div>
+  <div class="path">
+    <div class="end">
+      <strong>Your microphone</strong>
+      <span id="mic-name"></span>
+      <div class="meter" id="mic-meter"><i></i><u title="Sounds below this mark are ignored while translating"></u></div>
+    </div>
+    <svg class="wire" viewBox="0 0 80 138" preserveAspectRatio="none" aria-hidden="true">
+      <path data-route="translate" d="M0 69 C40 69 40 31 80 31"/>
+      <path data-route="direct" d="M0 69 C40 69 40 107 80 107"/>
+    </svg>
+    <div class="routes" role="radiogroup" aria-label="What the call hears">
+      <button class="route" role="radio" aria-checked="false" data-route="translate" disabled>
+        <b>English voice</b><small>You speak Spanish, the call hears English</small>
+      </button>
+      <button class="route" role="radio" aria-checked="false" data-route="direct" disabled>
+        <b>My real voice</b><small>Straight to the call, translation paused</small>
+      </button>
+    </div>
+    <svg class="wire" viewBox="0 0 80 138" preserveAspectRatio="none" aria-hidden="true">
+      <path data-route="translate" d="M0 31 C40 31 40 69 80 69"/>
+      <path data-route="direct" d="M0 107 C40 107 40 69 80 69"/>
+    </svg>
+    <div class="end">
+      <strong>The call</strong>
+      <span>Microphone there: CABLE Output</span>
+      <span id="speaker-there" hidden></span>
+      <span id="listener" hidden></span>
+      <div class="meter" id="call-meter"><i></i></div>
+    </div>
+  </div>
+  <form class="meeting" id="meeting">
+    <label for="link">Meeting link</label>
+    <input type="text" id="link" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://">
+    <button class="strong" id="open-meeting">Open translated meeting</button>
+    <p>Opens in its own window, where the page can only hear the translator and you only hear what the translator passes on. If Edge offers to “Turn off extensions”, choose Not now.</p>
+  </form>
+</header>
+
+<div class="alert" id="alert" role="alert" hidden></div>
+<div class="alert" id="practice-alert" hidden><button id="end-practice">End the practice call</button></div>
+
+<div class="message" id="message" role="alert" hidden>
+  <p id="message-text"></p>
+  <button id="message-close">Dismiss</button>
+</div>
+
+<main class="desk" id="desk">
+  <section class="talk" aria-label="Conversation">
+    <div class="talk-head">
+      <span id="listening"></span>
+      <div class="meter" id="they-meter"><i></i></div>
+      <div class="listen" id="listen" hidden>
+        <label><input type="checkbox" id="spanish-on"> Spanish voice</label>
+        <label>Original voice behind it <input type="range" id="original" min="0" max="100" step="5"></label>
+        <label>Spanish speed <input type="range" id="speed" min="-10" max="60" step="10"> <output id="speed-out"></output></label>
+      </div>
+      <button id="hear-spanish" hidden>Hear them in Spanish</button>
+    </div>
+    <ol class="log" id="log" role="log" tabindex="0" aria-label="Conversation" hidden></ol>
+    <div class="empty" id="empty">
+      <h2>The conversation will appear here</h2>
+      <ol>
+        <li>Put on headphones, so the call does not reach your microphone.</li>
+        <li>Is the meeting a web page? Paste its link above and press <strong>Open translated meeting</strong>. There is nothing else to set up.</li>
+        <li>Is it a program, such as the Teams or Zoom app? Press Start translator and choose <strong>CABLE Output</strong> as the microphone in that program. <span id="speaker-step" hidden></span></li>
+        <li>Speak Spanish in short sentences. Each pause sends one.</li>
+      </ol>
+    </div>
+    <button class="latest" id="latest" hidden>Go to latest</button>
+  </section>
+
+  <aside class="settings" id="settings" aria-label="Settings" hidden>
+    <h2>Settings</h2>
+    <form id="form">
+      <div class="field">
+        <label for="my_microphone">Your microphone</label>
+        <select id="my_microphone"></select>
+      </div>
+      <div class="field">
+        <label for="headphones">Your headphones</label>
+        <select id="headphones"></select>
+      </div>
+      <div class="field">
+        <label for="call_audio_output">Where the meeting plays</label>
+        <select id="call_audio_output"></select>
+        <p id="meeting-help"></p>
+      </div>
+      <div class="field">
+        <label for="spanish_voice">Spanish voice for what they say</label>
+        <select id="spanish_voice"></select>
+      </div>
+      <div class="field">
+        <label for="english_voice">English voice</label>
+        <select id="english_voice"></select>
+      </div>
+      <div class="field">
+        <label for="voice_speed">Voice speed <output id="voice_speed_out"></output></label>
+        <input type="range" id="voice_speed" min="-30" max="40" step="5">
+      </div>
+      <div class="field check">
+        <input type="checkbox" id="hear_my_english">
+        <label for="hear_my_english">Let me hear my English voice</label>
+        <p>If the meeting plays in the same headphones, it also shows up as if the call had said it.</p>
+      </div>
+      <section class="own-voice" id="own-voice" aria-live="polite">
+        <h3>Your own voice in English</h3>
+        <div id="voice-none">
+          <p>The English the call hears can have your timbre. Record yourself reading in Spanish for about a minute. Only a voice print is kept, never the recording, and everything stays on this PC.</p>
+          <div class="actions"><button type="button" class="go" id="voice-record">Record my voice</button></div>
+        </div>
+        <div id="voice-recording" hidden>
+          <p id="voice-progress"></p>
+          <div class="meter" id="voice-meter"><i></i></div>
+          <p class="read">Hola, estoy grabando mi voz para que el traductor hable inglés con mi propio timbre. Voy a leer este texto con calma, con mi tono normal, como si hablara con un compañero de trabajo. Esta semana tenemos varias reuniones con clientes y quiero explicar bien el avance del proyecto. Ayer terminamos el diseño y hoy empezamos las pruebas. Si todo sale bien, el lunes podremos mostrar la primera versión. Me gusta mi trabajo porque cada día aprendo algo nuevo, y practicar idiomas me ayuda a conocer a personas de otros países. Ahora voy a contar del uno al diez: uno, dos, tres, cuatro, cinco, seis, siete, ocho, nueve y diez. Gracias por escucharme.</p>
+          <div class="actions"><button type="button" id="voice-stop">Stop</button></div>
+        </div>
+        <div id="voice-working" hidden><p id="voice-working-text"></p></div>
+        <div id="voice-ready" hidden>
+          <div class="field check">
+            <input type="checkbox" id="my_voice">
+            <label for="my_voice">Use my voice for the English</label>
+            <p id="voice-date"></p>
+          </div>
+          <div class="actions">
+            <button type="button" id="voice-again">Record again</button>
+            <button type="button" id="voice-delete">Delete my voice</button>
+          </div>
+        </div>
+        <p id="voice-missing" hidden>The voice model is not installed. Run SETUP.bat.</p>
+      </section>
+      <div class="field">
+        <label for="spanish_model">Understanding your Spanish</label>
+        <select id="spanish_model"></select>
+      </div>
+      <div class="field">
+        <label for="english_model">Understanding their English</label>
+        <select id="english_model"></select>
+        <p>More accurate also means a few seconds slower. The first use downloads it.</p>
+      </div>
+      <div class="field">
+        <label for="mic_threshold">Ignore quiet sounds from you <output id="mic_threshold_out"></output></label>
+        <input type="range" id="mic_threshold" min="0" max="100">
+        <p>This is the yellow mark on the microphone meter. Your speech should pass it, background noise should not.</p>
+      </div>
+      <div class="field">
+        <label for="call_threshold">Ignore quiet sounds from the call <output id="call_threshold_out"></output></label>
+        <input type="range" id="call_threshold" min="0" max="100">
+      </div>
+      <div class="field">
+        <label for="pause_seconds">Pause that ends a sentence <output id="pause_seconds_out"></output></label>
+        <input type="range" id="pause_seconds" min="0.4" max="2" step="0.1">
+      </div>
+      <div class="field">
+        <label for="unfinished_wait">Extra wait when you seem to continue <output id="unfinished_wait_out"></output></label>
+        <input type="range" id="unfinished_wait" min="0" max="4" step="0.5">
+        <p>If a phrase ends like “… y”, “… para” or “… que”, it waits this long for the rest, and sends both parts as one.</p>
+      </div>
+      <div class="save">
+        <button id="save">Save settings</button>
+        <p id="save-note"></p>
+      </div>
+    </form>
+  </aside>
+</main>
+
+<script nonce="{{NONCE}}">
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const VOICES = {{VOICES}};
+const SPANISH_VOICES = {{SPANISH_VOICES}};
+const $ = id => document.getElementById(id);
+const routes = [...document.querySelectorAll(".route")];
+let defaultOutput = "";
+let state = null, connected = false, busy = "", sessionId = null, formLoaded = false;
+
+/* ---- helpers */
+// Meters and thresholds share one decibel scale: 0 = -60 dB, 1 = 0 dB.
+const toScale = v => v > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(v) + 60) / 60)) : 0;
+const fromScale = s => Math.pow(10, (s * 60 - 60) / 20);
+const setLevel = (el, v) => el.style.setProperty("--level", toScale(v).toFixed(3));
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function showMessage(text) { $("message-text").textContent = text; $("message").hidden = !text; }
+$("message-close").onclick = () => showMessage("");
+
+async function send(path, body, what) {
+  busy = what; render();
+  try {
+    const answer = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json", "X-Panel-Token": TOKEN },
+      body: JSON.stringify(body || {}),
+    });
+    const data = await answer.json();
+    if (!answer.ok) { showMessage(data.error); return false; }
+    return true;
+  } catch {
+    showMessage("The panel did not answer. Open it again with the Traductor - Panel icon on your desktop.");
+    return false;
+  } finally { busy = ""; render(); }
+}
+
+/* ---- what the call hears */
+function view() {
+  const s = state && state.status, speaking = state && state.alive.includes("me") && state.mode;
+  if (!connected || !state) return ["nothing", "Not connected to the translator",
+    "If this stays, open it again with the Traductor - Panel icon on your desktop."];
+  if (busy === "start") return ["nothing", "Starting. The call hears nothing yet", "Checking your audio devices."];
+  if (s === "starting") return ["nothing", "Starting. The call hears nothing yet",
+    "Loading speech recognition. This takes a few seconds, or minutes if it has to download."];
+  if (s === "closed") return ["nothing", "The call hears nothing",
+    state.error || "The translator is closed. If the meeting app uses CABLE Output, you are silent there."];
+  const external = s === "external" ? " It is running in its own windows, so the conversation is shown there." : "";
+  const broken = s === "broken" ? " " + state.error : "";
+  // An app on your real microphone and none on the cable: the translation is reaching nobody.
+  const apps = state.apps;
+  if (apps && apps.wrong_mic.length && !apps.cable.length && state.mode === "translate")
+    return ["voice", `${list(apps.wrong_mic)} ${apps.wrong_mic.length > 1 ? "hear" : "hears"} your real voice`,
+      "The English voice is going to CABLE Output, but no app is listening there."];
+  if (!speaking && s !== "external") return ["nothing", "The call hears nothing", (broken || "Your voice is not being sent.").trim()];
+  return state.mode === "direct"
+    ? ["voice", "The call hears your real voice", ("Everything your microphone picks up is live. To be silent, mute yourself in the meeting app." + external + broken).trim()]
+    : ["english", "The call hears the English voice", ("Speak Spanish, then pause. Your own voice is not sent." + external + broken).trim()];
+}
+
+function render() {
+  const [hears, headline, detail] = view();
+  $("band").dataset.hears = hears;
+  if ($("headline").textContent !== headline) $("headline").textContent = headline;
+  $("detail").textContent = detail;
+  document.title = hears === "voice" ? "LIVE: your real voice" : hears === "english" ? "Translating your voice" : "Call translator";
+  const color = { voice: "bd1629", english: "14594a", nothing: "7d8a8f" }[hears];
+  $("icon").href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23${color}'/%3E%3C/svg%3E`;
+
+  const s = state && state.status, active = hears !== "nothing";
+  const current = active ? state.mode : null;
+  for (const r of routes) {
+    r.setAttribute("aria-checked", String(r.dataset.route === current));
+    r.disabled = !active || !!busy;
+  }
+  for (const p of document.querySelectorAll(".wire path")) p.classList.toggle("on", p.dataset.route === current);
+
+  $("start").hidden = !connected || s === "running" || s === "starting";
+  $("start").textContent = s === "broken" ? "Restart translator" : s === "external" ? "Move it to this page" : "Start translator";
+  $("start").disabled = !!busy;
+  $("stop").hidden = !connected || s === "closed";
+  $("stop").disabled = !!busy;
+  $("open-meeting").disabled = !!busy || !connected;
+  $("mic-name").textContent = s !== "closed" && state && state.devices.mic || "";
+  if (!active) { setLevel($("mic-meter"), 0); setLevel($("call-meter"), 0); wires(0, 0); }
+
+  renderAlert();
+  renderVoice();
+  const listens = connected && state && state.alive.includes("they") && s !== "starting";
+  $("they-meter").hidden = !listens;
+  $("listening").textContent = !listens ? "Not listening to the call"
+    : state.mode === "direct" ? "Translation of the call is paused" : `Listening to the call on ${state.devices.output}`;
+  const listen = listens ? state.listen : null;
+  $("listen").hidden = !listen;
+  if (listen) {
+    $("listening").textContent = state.mode === "direct" ? "Translation is paused. You hear their own voice"
+      : listen.voice ? "You hear them in Spanish" : "You hear their own voice, with Spanish as text";
+    if (busy !== "listen") $("spanish-on").checked = listen.voice;
+    if (document.activeElement !== $("original")) $("original").value = Math.round(listen.original * 100);
+    $("original").disabled = !listen.voice;
+    if (document.activeElement !== $("speed")) $("speed").value = listen.speed;
+    $("speed").disabled = !listen.voice;
+    $("speed-out").textContent = +$("speed").value === 0 ? "normal" : `${+$("speed").value > 0 ? "+" : ""}${$("speed").value}%`;
+  }
+  $("hear-spanish").hidden = !(listens && !listen && $("settings").hidden);
+  $("speaker-there").hidden = !listen;
+  const meeting = state && state.config.call_audio_output;
+  $("speaker-step").hidden = !meeting;
+  $("speaker-step").textContent = meeting ? `Also there, choose ${meeting} as the speaker. Otherwise nothing they say is translated.` : "";
+  if (listen) $("speaker-there").textContent = `Speaker there: ${state.devices.output}`;
+  if (state) $("mic-meter").style.setProperty("--mark", toScale(formLoaded ? fromScale($("mic_threshold").value / 100) : state.config.mic_threshold));
+
+  const running = s && s !== "closed";
+  $("save").textContent = running ? "Save and restart translator" : "Save settings";
+  $("save").disabled = !!busy || !connected;
+  $("save-note").textContent = running ? "The call hears nothing for a few seconds while it restarts." : "";
+}
+
+const list = apps => [...new Set(apps.map(a => a.name))].join(" and ");
+const MIC_PAGE = { "msedge.exe": "edge://settings/content/microphone", "chrome.exe": "chrome://settings/content/microphone" };
+
+function renderAlert() {
+  const apps = connected && state && state.status !== "closed" ? state.apps : null, lines = [];
+  for (const app of apps ? apps.wrong_mic : []) {
+    const page = MIC_PAGE[app.program];
+    lines.push([`${app.name} is using ${app.device}, so it hears your Spanish.`,
+      page ? `Close that page and open its link above, under Meeting link. Or paste ${page} in its address bar, choose CABLE Output, and reload the meeting page. If the meeting has its own microphone menu, choose it there.`
+        : "Choose CABLE Output as the microphone in its audio settings."]);
+  }
+  if (connected && state && state.practice)
+    lines.push(["The practice call with Emma is still open.", "She hears what you say too, and answers on top of any other page or meeting. End it before you talk to someone real."]);
+  for (const app of apps ? apps.wrong_speaker : [])
+    lines.push([`${app.name} is playing in your headphones, so what they say is not translated.`,
+      MIC_PAGE[app.program] ? `In Windows, open Settings, System, Sound, Volume mixer, and set its output to ${state.devices.output}.`
+        : `Choose ${state.devices.output} as the speaker in its audio settings.`]);
+  const key = JSON.stringify(lines);
+  if ($("alert").dataset.key !== key) {  // rewriting it would make screen readers repeat it
+    $("alert").dataset.key = key;
+    $("alert").replaceChildren(...lines.map(([what, fix]) => { const p = el("p"); p.append(el("strong", "", what), " " + fix); return p; }));
+  }
+  $("alert").hidden = !lines.length;
+  $("practice-alert").hidden = !(connected && state && state.practice);
+  $("listener").hidden = !apps;
+  if (apps) $("listener").textContent = apps.cable.length ? `Listening now: ${list(apps.cable)}` : "No app is listening yet";
+}
+
+function wires(mic, call) {
+  const [a, b] = document.querySelectorAll(".wire");
+  a.style.setProperty("--level", toScale(mic).toFixed(3));
+  b.style.setProperty("--level", toScale(call).toFixed(3));
+}
+
+$("start").onclick = () => { showMessage(""); send("/api/start", {}, "start"); };
+$("link").value = localStorage.getItem("meeting-link") || "";
+$("meeting").onsubmit = async event => {
+  event.preventDefault();
+  const url = $("link").value.trim();
+  if (!url) return $("link").focus();
+  showMessage("");
+  if (await send("/api/meeting", { url }, state.status === "running" ? "meeting" : "start")) {
+    localStorage.setItem("meeting-link", url);  // Emma leaves by herself: the translator tells her
+  }
+};
+$("stop").onclick = () => send("/api/stop", {}, "stop");
+const sendListen = () => send("/api/listen", { voice: $("spanish-on").checked, original: $("original").value / 100, speed: +$("speed").value }, "listen");
+$("speed").oninput = () => $("speed-out").textContent = +$("speed").value === 0 ? "normal" : `${+$("speed").value > 0 ? "+" : ""}${$("speed").value}%`;
+$("speed").onchange = sendListen;
+$("spanish-on").onchange = sendListen;
+$("original").onchange = sendListen;
+$("hear-spanish").onclick = async () => { await $("open-settings").onclick(); $("call_audio_output").scrollIntoView({ block: "center" }); $("call_audio_output").focus(); };
+const choose = route => {
+  if (route.getAttribute("aria-checked") !== "true") { showMessage(""); send("/api/mode", { mode: route.dataset.route }, "mode"); }
+};
+routes.forEach(r => r.onclick = () => choose(r));
+
+// A separate window, like a real meeting, so both can be seen side by side.
+$("practice").onclick = () => {
+  const call = window.open("/practice", "practice", "popup,width=540,height=800");
+  if (call) call.focus(); else showMessage("The browser blocked the practice window. Allow pop-ups for this page and try again.");
+};
+
+/* ---- conversation */
+const log = $("log");
+let follow = true;
+const scroller = () => matchMedia("(max-width: 860px)").matches ? document.scrollingElement : log;
+const atEnd = () => { const s = scroller(); return s.scrollHeight - s.scrollTop - s.clientHeight < 80; };
+function toEnd() { const s = scroller(); s.scrollTop = s.scrollHeight; follow = true; $("latest").hidden = true; }
+function onScroll() { follow = atEnd(); if (follow) $("latest").hidden = true; }
+log.addEventListener("scroll", onScroll);
+addEventListener("scroll", onScroll);
+$("latest").onclick = toEnd;
+
+const NOTES = {
+  preparing: "Preparing the English voice", sent: "",
+  cancelled: "Not sent, because you switched before it was ready",
+  skipped: "Text only, so the voice can catch up",
+  untranslated: "This one could not be translated. Check your internet connection.",
+};
+
+function setPhraseState(item, value) {
+  item.classList.remove("preparing", "sent", "cancelled", "untranslated", "skipped");
+  item.classList.add(value);
+  item.querySelector(".note").textContent = NOTES[value] || "";
+}
+
+function add(event) {
+  let item;
+  if (event.kind === "switch") {
+    item = el("li", "turn" + (event.mode === "direct" ? " voice" : ""),
+      event.mode === "direct" ? `Your real voice went live at ${event.time}` : `Translation back on at ${event.time}`);
+  } else {
+    const mine = event.who === "me";
+    item = el("li", "entry" + (mine ? " me" : ""));
+    item.dataset.id = event.id;
+    const who = el("div", "who", mine ? "You" : "They");
+    who.append(el("time", "", event.time));
+    const words = el("div");
+    // Large: what you need to read. For them the Spanish; for you, what the call heard.
+    const [mainText, mainLang, otherText, otherLang] = mine || !event.es
+      ? [event.en, "en", event.es, "es"] : [event.es, "es", event.en, "en"];
+    const main = el("p", "main", mainText); main.lang = mainLang;
+    const other = el("p", "other", otherText); other.lang = otherLang;
+    words.append(main, other, el("p", "note"));
+    item.append(who, words);
+    setPhraseState(item, event.state);
+  }
+  log.append(item);
+  while (log.children.length > 400) log.firstChild.remove();
+  $("empty").hidden = true; log.hidden = false;
+  if (follow) toEnd(); else $("latest").hidden = false;
+}
+
+/* ---- settings */
+const form = {
+  selects: ["my_microphone", "headphones", "call_audio_output", "spanish_voice", "english_voice", "spanish_model", "english_model"],
+  describe() {
+    const speed = +$("voice_speed").value;
+    $("voice_speed_out").textContent = speed === 0 ? "normal" : speed > 0 ? `${speed}% faster` : `${-speed}% slower`;
+    const meeting = $("call_audio_output").value, phones = $("headphones").value || defaultOutput;
+    $("spanish_voice").disabled = !meeting;
+    $("meeting-help").textContent = !meeting
+      ? "You read them in Spanish but hear them in English. To hear Spanish, choose an output you do not use."
+      : meeting === phones ? "These are your headphones. Choose a different output here."
+      : "Choose this same output as the speaker in the meeting app. It stays muted while the translator runs, and you hear everything in your headphones.";
+    $("pause_seconds_out").textContent = `${(+$("pause_seconds").value).toFixed(1)} s`;
+    $("unfinished_wait_out").textContent = +$("unfinished_wait").value ? `${(+$("unfinished_wait").value).toFixed(1)} s` : "never wait";
+    for (const id of ["mic_threshold", "call_threshold"]) $(id + "_out").textContent = `${Math.round($(id).value * .6 - 60)} dB`;
+    render();
+  },
+};
+function fill(select, options, value) {
+  if (!options.some(o => o[0] === value)) options.push([value, value]);
+  select.replaceChildren(...options.map(([v, text]) => { const o = el("option", "", text); o.value = v; return o; }));
+  select.value = value;
+}
+async function loadForm() {
+  let devices;
+  try { devices = await (await fetch("/api/devices")).json(); }
+  catch { showMessage("Could not read the list of audio devices."); return false; }
+  const c = state.config;
+  defaultOutput = devices.default_output;
+  // config.json accepts part of a name; show the full device it matches
+  const full = (names, value) => names.find(n => value && n.toLowerCase().includes(value.toLowerCase())) || value;
+  fill($("my_microphone"), [["", "Windows default"], ...devices.microphones.map(n => [n, n])], full(devices.microphones, c.my_microphone));
+  fill($("headphones"), [["", `Windows default (${defaultOutput})`], ...devices.outputs.map(n => [n, n])], full(devices.outputs, c.headphones));
+  fill($("spanish_voice"), Object.entries(SPANISH_VOICES), c.spanish_voice);
+  fill($("call_audio_output"), [["", "In my headphones, Spanish as text only"], ...devices.outputs.map(n => [n, n])], full(devices.outputs, c.call_audio_output));
+  fill($("english_voice"), Object.entries(VOICES), c.english_voice);
+  fill($("spanish_model"), [["base", "Fast"], ["small", "More accurate"]], c.spanish_model);
+  fill($("english_model"), [["base.en", "Fast"], ["small.en", "More accurate"]], c.english_model);
+  $("voice_speed").value = parseInt(c.voice_speed, 10);
+  $("hear_my_english").checked = c.hear_my_english;
+  $("mic_threshold").value = Math.round(toScale(c.mic_threshold) * 100);
+  $("call_threshold").value = Math.round(toScale(c.call_threshold) * 100);
+  $("pause_seconds").value = c.pause_seconds;
+  $("unfinished_wait").value = c.unfinished_wait ?? 1.5;
+  formLoaded = true;
+  form.describe();
+  return true;
+}
+function renderVoice() {
+  const v = state && state.my_voice;
+  if (!v) return;
+  const job = v.job, busy = job && ["recording", "processing"].includes(job.state);
+  $("voice-missing").hidden = v.model;
+  $("voice-none").hidden = !v.model || v.recorded || busy;
+  $("voice-recording").hidden = !(job && job.state === "recording");
+  $("voice-working").hidden = !(job && job.state === "processing");
+  $("voice-ready").hidden = !v.model || !v.recorded || busy;
+  if (job && job.state === "recording") {
+    $("voice-progress").textContent = `Read the text aloud. Your voice heard: ${job.speech} of 45 seconds.`;
+    $("voice-meter").style.setProperty("--level", toScale(job.level || 0).toFixed(3));
+  }
+  if (job && job.state === "processing") $("voice-working-text").textContent = `${job.message}…`;
+  if (job && job.state === "error") showMessage(job.message);
+  if (v.recorded) $("voice-date").textContent = `Recorded ${v.date}. Applies the next time the translator starts.`;
+  if (!formLoaded || document.activeElement !== $("my_voice")) $("my_voice").checked = !!state.config.my_voice && v.recorded;
+}
+$("end-practice").onclick = () => send("/api/practice/end", {}, "practice");
+const voiceCall = path => () => send(path, {}, "voice");
+$("voice-record").onclick = voiceCall("/api/voice/record");
+$("voice-again").onclick = voiceCall("/api/voice/record");
+$("voice-stop").onclick = voiceCall("/api/voice/stop");
+$("voice-delete").onclick = () => { if (confirm("Delete your voice print? You can record it again later.")) send("/api/voice/delete", {}, "voice"); };
+
+$("form").addEventListener("input", form.describe);
+$("open-settings").onclick = async () => {
+  const open = $("settings").hidden;
+  if (open && !(await loadForm())) return;
+  $("settings").hidden = !open;
+  $("desk").classList.toggle("with-settings", open);
+  $("open-settings").setAttribute("aria-expanded", String(open));
+  $("open-settings").textContent = open ? "Close settings" : "Settings";
+  if (!open) formLoaded = false;
+  render();
+};
+$("form").onsubmit = async event => {
+  event.preventDefault();
+  const speed = +$("voice_speed").value, running = state.status !== "closed";
+  const config = {
+    voice_speed: (speed < 0 ? "-" : "+") + Math.abs(speed) + "%",
+    hear_my_english: $("hear_my_english").checked,
+    pause_seconds: +$("pause_seconds").value,
+    unfinished_wait: +$("unfinished_wait").value,
+  };
+  for (const id of form.selects) config[id] = $(id).value;
+  if (state.my_voice && state.my_voice.recorded) config.my_voice = $("my_voice").checked;
+  const apart = config.call_audio_output !== "";
+  if (apart && config.call_audio_output === (config.headphones || defaultOutput)) {
+    $("call_audio_output").focus();
+    return showMessage("The meeting and your headphones are the same output. Choose a different one for the meeting, or the first option.");
+  }
+  // choosing a separate output is how the Spanish voice is turned on; later the switch above the conversation decides
+  config.speak_spanish = apart && (state.config.call_audio_output ? state.config.speak_spanish : true);
+  for (const id of ["mic_threshold", "call_threshold"]) config[id] = +fromScale($(id).value / 100).toFixed(5);
+  showMessage("");
+  if (await send("/api/config", config, "save")) {
+    if (running) await send("/api/start", {}, "start");
+    $("save-note").textContent = running ? "Saved. Restarting with the new settings." : "Saved.";
+  }
+};
+
+/* ---- live connection */
+const source = new EventSource("/events");
+source.onopen = () => { connected = true; render(); };
+source.onerror = () => { connected = false; render(); };
+source.onmessage = message => {
+  const event = JSON.parse(message.data);
+  if (event.kind === "snapshot") {
+    if (sessionId && sessionId !== event.session) return location.reload();
+    sessionId = event.session; state = event.state; connected = true;
+    log.replaceChildren(); log.hidden = true; $("empty").hidden = false;
+    event.history.forEach(add);
+    render();
+  } else if (event.kind === "state") {
+    state = event.state; render();
+  } else if (event.kind === "level") {
+    if ("they" in event) setLevel($("they-meter"), event.they);
+    else { setLevel($("mic-meter"), event.mic); setLevel($("call-meter"), event.call); wires(event.mic, event.call); }
+  } else if (event.kind === "phrase" || event.kind === "switch") {
+    add(event);
+  } else if (event.kind === "phrase_state") {
+    const item = log.querySelector(`[data-id="${CSS.escape(event.id)}"]`);
+    if (item) setPhraseState(item, event.state);
+  } else if (event.kind === "notice" || event.kind === "error") {
+    showMessage(event.text);
+  }
+};
+</script>
+</body>
+</html>

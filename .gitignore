@@ -1,0 +1,16 @@
+# Private: never publish. Conversations, the meeting window profile (sign-ins), your voice print and model.
+
+transcripciones/
+.reunion/
+voz_propia/
+panel.log
+
+.venv/
+__pycache__/
+*.pyc
+.modo
+.modo_activo
+.escucha
+.en_marcha.json
+.silenciado.json
+config.json.tmp

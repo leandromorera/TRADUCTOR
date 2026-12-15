@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice call</title>
+<link rel="icon" href="data:,">
+<style nonce="{{NONCE}}">
+:root {
+  color-scheme: light dark;
+  --room: #e4e7ee; --sheet: #f7f8fb; --ink: #1a2238; --soft: #566079; --line: #c3c9d8; --mine: #14594a; --alert: #b01526;
+  --controls: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  --reading: "Sitka Text", "Sitka", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --room: #161b29; --sheet: #1f2638; --ink: #e8ebf4; --soft: #a5aec6; --line: #3a4460; --mine: #86d3b9; --alert: #ff8f98; }
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--room); color: var(--ink); font: 16px/1.45 var(--controls); }
+button, input { font: inherit; }
+button { cursor: pointer; min-height: 42px; padding: 6px 16px; border: 2px solid currentColor; border-radius: 6px; background: transparent; color: inherit; }
+button:hover:not(:disabled) { background: rgb(128 140 170 / .2); }
+button:disabled { cursor: default; opacity: .55; }
+.strong, .strong:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); color: var(--room); font-weight: 600; }
+:focus-visible { outline: 3px solid #f2b632; outline-offset: 2px; }
+
+.person { background: #2c3a63; color: #fff; padding: 18px 22px 20px; }
+.person-top { display: flex; align-items: flex-start; gap: 12px; }
+.person-top > div { flex: 1; }
+h1 { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 600; font-stretch: 88%; }
+.person p { margin: 4px 0 0; }
+.meter { height: 10px; margin-top: 6px; border-radius: 5px; background: rgb(0 0 0 / .3); overflow: hidden; }
+.meter i { display: block; height: 100%; background: #fff; transform-origin: left; transform: scaleX(var(--level, 0)); }
+.hears { margin-top: 14px; font-size: 14px; }
+
+.message { grid-row: 2; display: flex; align-items: center; gap: 12px; padding: 10px 22px; background: #f2b632; color: #241a00; }
+.message p { margin: 0; flex: 1; }
+
+.lobby { grid-row: 3; padding: 24px 22px; overflow-y: auto; }
+.lobby h2 { margin: 0 0 10px; font-size: 22px; font-weight: 600; }
+.lobby p { margin: 0 0 14px; max-width: 60ch; }
+.lobby button { margin-top: 6px; }
+
+.turns { grid-row: 3; margin: 0; padding: 18px 22px; list-style: none; overflow-y: auto; }
+.turns li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding-bottom: 16px; }
+.turns .who { font-size: 14px; color: var(--soft); grid-column: 1; }
+.turns .words { margin: 0; font: 18px/1.4 var(--reading); overflow-wrap: anywhere; }
+.turns .me { margin-left: 32px; }
+.turns .me .words { color: var(--mine); }
+.turns .me.real .words { color: var(--alert); }
+.turns button { grid-column: 2; grid-row: 1 / span 2; min-width: 92px; }
+
+.controls { grid-row: 4; background: var(--sheet); border-top: 1px solid var(--line); padding: 14px 22px 18px; display: grid; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.row label { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; }
+.row input[type="checkbox"] { width: 20px; height: 20px; accent-color: #2c3a63; }
+.row input[type="text"] { flex: 1 1 200px; min-height: 42px; padding: 6px 10px; border: 1px solid var(--soft); border-radius: 6px; background: var(--room); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="person">
+  <div class="person-top">
+    <div>
+      <h1 id="status" aria-live="polite">Emma is waiting</h1>
+      <p>Simulated person. She says her next line each time she hears you, whatever you say. Close this window before a real meeting.</p>
+    </div>
+    <button id="leave" hidden>Leave call</button>
+  </div>
+  <div class="hears" id="hears" hidden>
+    <span>What Emma hears from <span id="mic"></span></span>
+    <div class="meter" id="meter"><i></i></div>
+  </div>
+</header>
+
+<div class="message" id="message" role="alert" hidden>
+  <p id="message-text"></p>
+  <button id="message-action" hidden>Start translator</button>
+</div>
+
+<section class="lobby" id="lobby">
+  <h2>Test a call without calling anyone</h2>
+  <p>This page works like a meeting site: it listens to <strong>CABLE Output</strong> and plays the other person on the output chosen for the meeting.</p>
+  <p>Emma speaks English. Read her in Spanish in the translator, or hear her in Spanish if you turned that on. Answer in Spanish. Each phrase that reaches her is recorded here, and you can play it to hear exactly what she heard.</p>
+  <p>Your browser will ask to use the microphone. Choose Allow. Recordings stay in this window and disappear when you close it.</p>
+  <button class="strong" id="join">Join practice call</button>
+</section>
+
+<ol class="turns" id="turns" aria-label="Call" hidden></ol>
+
+<footer class="controls" id="controls" hidden>
+  <div class="row">
+    <label><input type="checkbox" id="auto" checked> Emma answers when I finish</label>
+    <button id="next">Next line</button>
+  </div>
+  <form class="row" id="say">
+    <input type="text" id="text" maxlength="300" placeholder="Make Emma say something in English" aria-label="Make Emma say something in English" autocomplete="off">
+    <button>Say it</button>
+  </form>
+</footer>
+
+<script nonce="{{NONCE}}">
+"use strict";
+const TOKEN = "{{TOKEN}}";
+const $ = id => document.getElementById(id);
+const SCRIPT = [
+  "Hi, good to see you. Can you hear me well?",
+  "Great. How is the project going this week?",
+  "That sounds good. When do you think it will be ready?",
+  "Understood. Is there anything you need from my side?",
+  "Perfect. Could you send me a short summary by email?",
+  "Thank you. Let's talk again on Thursday. Have a nice day.",
+];
+const RATE = 48000;
+const PRE_ROLL = 0.3, END_SILENCE = 1.0, MIN_CLIP = 0.35, MAX_CLIP = 20, ANSWER_AFTER = 2500;
+let state = null, joined = false, line = 0, speaking = false, hearing = false, notice = "", sinkId = "";
+let phonesId = "";
+let context = null, stream = null, answerTimer = 0, player = null, sessionId = null;
+
+async function post(path, body) {
+  const answer = await fetch(path, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Panel-Token": TOKEN }, body: JSON.stringify(body || {}),
+  });
+  if (!answer.ok) throw new Error((await answer.json()).error);
+  return answer;
+}
+
+function render() {
+  $("status").textContent = !joined ? "Emma is waiting" : speaking ? "Emma is speaking" : hearing ? "Emma is hearing you" : "Emma is listening";
+  $("lobby").hidden = joined;
+  for (const id of ["leave", "hears", "turns", "controls"]) $(id).hidden = !joined;
+  $("next").disabled = speaking || line >= SCRIPT.length;
+  $("next").textContent = line >= SCRIPT.length ? "Script finished" : "Next line";
+  const s = state && state.status;
+  const closed = s === "closed" || s === "broken";
+  const text = notice || (!state ? "Not connected to the translator. Open the panel again from the desktop icon."
+    : closed ? "The translator is not running, so Emma cannot hear you."
+    : s === "starting" ? "The translator is starting. Wait a few seconds before you speak." : "");
+  $("message").hidden = !text;
+  $("message-text").textContent = text;
+  $("message-action").hidden = !closed || !!notice;
+}
+function fail(text) { notice = text; render(); }
+$("message-action").onclick = async () => {
+  $("message-action").disabled = true;
+  try { await post("/api/start"); } catch (e) { fail(e.message); }
+  $("message-action").disabled = false;
+};
+
+/* ---- sound going out: always on the device the translator listens to */
+function play(blob, button, device) {
+  stopPlaying();
+  const audio = new Audio(URL.createObjectURL(blob));
+  return new Promise(async resolve => {
+    const done = () => { URL.revokeObjectURL(audio.src); if (button) button.textContent = "Play"; if (player && player.audio === audio) player = null; resolve(); };
+    player = { audio, done };
+    audio.onended = audio.onerror = done;
+    if (button) button.textContent = "Stop";
+    try {
+      if (device && audio.setSinkId) await audio.setSinkId(device);
+      await audio.play();
+    } catch { done(); }
+  });
+}
+function stopPlaying() { if (player) { player.audio.pause(); player.done(); } }
+
+async function emmaSays(text) {
+  clearTimeout(answerTimer);
+  if (speaking || !joined) return;
+  speaking = true; notice = ""; render();
+  try {
+    const blob = await (await post("/api/practice-voice", { text })).blob();
+    if (joined) { addTurn("Emma", text, blob); await play(blob, null, sinkId); }
+  } catch (e) { notice = e.message; }
+  speaking = false; render();
+}
+function nextLine() { if (!speaking && line < SCRIPT.length) emmaSays(SCRIPT[line++]); }
+$("next").onclick = nextLine;
+$("say").onsubmit = event => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (text && !speaking) { $("text").value = ""; emmaSays(text); }
+};
+$("auto").onchange = () => { if (!$("auto").checked) clearTimeout(answerTimer); };
+
+function addTurn(who, words, blob, real) {
+  const item = document.createElement("li"), name = document.createElement("span"), text = document.createElement("p"), button = document.createElement("button");
+  item.className = who === "Emma" ? "" : "me" + (real ? " real" : "");
+  name.className = "who"; name.textContent = who;
+  text.className = "words"; text.textContent = words;
+  button.textContent = "Play";
+  button.setAttribute("aria-label", `Play: ${words}`);
+  button.onclick = () => {
+    clearTimeout(answerTimer);
+    if (button.textContent === "Stop") stopPlaying(); else if (!speaking) play(blob, button, phonesId);
+  };
+  item.append(name, text, button);
+  $("turns").append(item);
+  item.scrollIntoView({ block: "end" });
+}
+
+/* ---- sound coming in: exactly what a meeting site gets from CABLE Output */
+let recent = [], clip = null, quiet = 0, floor = 0.004;
+function onBlock(block) {
+  let sum = 0; for (const v of block) sum += v * v;
+  const level = Math.sqrt(sum / block.length), seconds = block.length / RATE;
+  $("meter").style.setProperty("--level", level > 0 ? Math.max(0, Math.min(1, (20 * Math.log10(level) + 60) / 60)).toFixed(3) : 0);
+  const loud = level > Math.max(0.012, floor * 3);
+  if (!clip) {
+    floor += (Math.min(level, 0.03) - floor) * 0.02;  // follows steady background noise
+    recent.push(block);
+    while (recent.length * seconds > PRE_ROLL) recent.shift();
+    if (loud) { clip = recent; recent = []; quiet = 0; hearing = true; clearTimeout(answerTimer); render(); }
+    return;
+  }
+  clip.push(block);
+  quiet = loud ? 0 : quiet + seconds;
+  const length = clip.length * seconds;
+  if (quiet < END_SILENCE && length < MAX_CLIP) return;
+  const spoken = length - quiet - PRE_ROLL;
+  if (spoken >= MIN_CLIP) {
+    const real = state && state.mode === "direct";
+    addTurn("You", `${real ? "Your real voice" : "English voice"}, ${spoken.toFixed(1)} seconds`, wav(clip), real);
+    if ($("auto").checked && line < SCRIPT.length) answerTimer = setTimeout(nextLine, ANSWER_AFTER);
+  }
+  clip = null; hearing = false; render();
+}
+
+function wav(blocks) {
+  const count = blocks.reduce((n, b) => n + b.length, 0), view = new DataView(new ArrayBuffer(44 + count * 2));
+  const ascii = (at, text) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  ascii(0, "RIFF"); view.setUint32(4, 36 + count * 2, true); ascii(8, "WAVEfmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); view.setUint16(22, 1, true); view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); ascii(36, "data"); view.setUint32(40, count * 2, true);
+  let at = 44;
+  for (const b of blocks) for (const v of b) { view.setInt16(at, Math.max(-1, Math.min(1, v)) * 32767, true); at += 2; }
+  return new Blob([view], { type: "audio/wav" });
+}
+
+$("join").onclick = async () => {
+  $("join").disabled = true; notice = "";
+  try {
+    // Device names are only visible after permission; this first stream is closed at once.
+    const first = await navigator.mediaDevices.getUserMedia({ audio: true });
+    first.getTracks().forEach(t => t.stop());
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cable = devices.find(d => d.kind === "audioinput" && !["default", "communications"].includes(d.deviceId) && /CABLE Output/i.test(d.label));
+    if (!cable) throw new Error("This browser does not list CABLE Output. Check that VB-Audio Virtual Cable is installed, then restart the browser.");
+    const output = state && state.devices.output;
+    const outputId = name => (name && devices.find(d => d.kind === "audiooutput" && !["default", "communications"].includes(d.deviceId) && d.label.startsWith(name)) || { deviceId: "" }).deviceId;
+    sinkId = outputId(output);                                   // the meeting's speaker
+    phonesId = outputId(state && state.devices.headphones);      // recordings go straight to you
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: cable.deviceId } } });
+    context = new AudioContext({ sampleRate: RATE });
+    await context.audioWorklet.addModule("/practice-recorder.js");
+    const recorder = new AudioWorkletNode(context, "recorder", { numberOfOutputs: 0 });
+    recorder.port.onmessage = message => { if (joined) onBlock(message.data); };
+    context.createMediaStreamSource(stream).connect(recorder);
+    $("mic").textContent = cable.label;
+    joined = true; line = 0; $("turns").replaceChildren(); render(); report();
+    setTimeout(nextLine, 800);
+  } catch (e) {
+    closeAudio();
+    fail(e.name === "NotAllowedError" ? "The microphone is blocked for this page. Click the icon next to the address, allow the microphone, and join again."
+      : e.message || "The microphone could not be opened.");
+  }
+  $("join").disabled = false;
+};
+
+function closeAudio() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  if (context) context.close();
+  stream = context = null;
+}
+$("leave").onclick = () => {
+  clearTimeout(answerTimer); joined = false; report(); stopPlaying(); closeAudio();
+  clip = null; recent = []; hearing = false; notice = ""; render();
+};
+
+// The translator always knows whether Emma is in the call, so the panel can show it and end it.
+const report = () => fetch("/api/practice", {
+  method: "POST", keepalive: true, headers: { "Content-Type": "application/json", "X-Panel-Token": TOKEN },
+  body: JSON.stringify({ joined }),
+}).catch(() => {});
+setInterval(() => { if (joined) report(); }, 10000);
+addEventListener("pagehide", () => { if (joined) { joined = false; report(); } });
+function endedFromOutside(reason) {
+  if (!joined) return;
+  $("leave").onclick();
+  fail(reason === "real-meeting"
+    ? "Emma left the call because you opened a real meeting. Both were hearing you, so she was answering on top of it."
+    : "The practice call was ended from the translator panel.");
+}
+
+const source = new EventSource("/events");
+source.onerror = () => { state = null; render(); };
+source.onmessage = message => {
+  const event = JSON.parse(message.data);
+  if (event.kind === "snapshot") {
+    if (sessionId && sessionId !== event.session) return location.reload();
+    sessionId = event.session;
+  }
+  if (event.kind === "practice-end") endedFromOutside(event.reason);
+  if (event.state && typeof event.state === "object") { state = event.state; render(); }
+};
+</script>
+</body>
+</html>

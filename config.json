@@ -1,0 +1,19 @@
+{
+  "_help": "Device names are matched by part of the name (see LISTAR_DISPOSITIVOS.bat). Empty = Windows default.",
+  "my_microphone": "",
+  "call_audio_output": "Altavoces (Realtek(R) Audio)",
+  "virtual_cable": "CABLE Input",
+  "english_voice": "en-US-GuyNeural",
+  "voice_speed": "+0%",
+  "hear_my_english": true,
+  "spanish_model": "base",
+  "english_model": "base.en",
+  "mic_threshold": 0.00977,
+  "call_threshold": 0.00794,
+  "pause_seconds": 0.7,
+  "headphones": "",
+  "spanish_voice": "es-MX-DaliaNeural",
+  "speak_spanish": true,
+  "original_volume": 0.25,
+  "my_voice": true
+}

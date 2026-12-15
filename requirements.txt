@@ -1,0 +1,8 @@
+faster-whisper
+PyAudioWPatch
+edge-tts
+pycaw
+pywin32
+numpy
+requests
+librosa

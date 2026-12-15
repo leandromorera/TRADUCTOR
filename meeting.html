@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opening the meeting</title>
+<link rel="icon" href="data:,">
+<style nonce="{{NONCE}}">
+:root { color-scheme: light dark; }
+body { margin: 0; min-height: 100vh; background: #14594a; color: #fff; font: 18px/1.5 "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; }
+body.stop { background: #bd1629; }
+main { padding: 12vh clamp(20px, 8vw, 120px); }
+h1 { margin: 0 0 12px; font-size: clamp(28px, 4vw, 44px); line-height: 1.12; font-weight: 600; font-stretch: 88%; }
+p { margin: 0 0 12px; max-width: 62ch; }
+button { min-height: 48px; margin-top: 12px; padding: 8px 22px; border: 0; border-radius: 6px; background: #fff; color: #14261f; font: inherit; font-weight: 600; cursor: pointer; }
+button:focus-visible { outline: 3px solid #f2b632; outline-offset: 3px; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">Opening the meeting</h1>
+  <p id="text"></p>
+  <button id="go" hidden>Continue to the meeting</button>
+</main>
+<script nonce="{{NONCE}}">
+"use strict";
+const MEETING = {{MEETING}};
+const stop = (title, text) => {
+  document.body.className = "stop";
+  document.getElementById("title").textContent = title;
+  document.getElementById("text").textContent = text;
+};
+if (!MEETING)
+  stop("No meeting to open", "Go back to the translator panel, paste the meeting link, and press Open translated meeting.");
+else if (!window.translatedMeeting) {
+  stop("The meeting was not opened", "The protection of this window is off (Edge turned off its extension), so the meeting would hear your real voice. The translator can close this window and open it again protected.");
+  const fix = document.getElementById("go");
+  fix.textContent = "Fix it and open the meeting";
+  fix.hidden = false;
+  fix.onclick = async () => {
+    fix.disabled = true;
+    fix.textContent = "Opening again…";
+    const answer = await fetch("/api/meeting/repair", { method: "POST", headers: { "Content-Type": "application/json", "X-Panel-Token": "{{TOKEN}}" }, body: "{}" }).catch(() => null);
+    if (!answer || !answer.ok) {
+      stop("It could not be fixed", "Close every tab of this window, then press Open translated meeting in the translator panel.");
+      fix.hidden = true;
+    }
+  };
+}
+else if (window.translatedMeeting !== MEETING.version)
+  stop("Close this window first", "The devices changed since this window was opened. Close all its tabs, then press Open translated meeting again in the panel.");
+else if (localStorage.getItem("knows-the-box"))
+  location.replace(MEETING.url);
+else {
+  document.getElementById("title").textContent = "Edge may show a box: choose Not now";
+  document.getElementById("text").textContent = "It offers to “Turn off extensions”. The extension is what keeps your real voice out of this window: if it is turned off, the meeting does not open until the window is fixed. The box can come back each time this window opens. When the meeting asks for the microphone, choose Allow: it only gets the translator.";
+  const go = document.getElementById("go");
+  go.hidden = false;
+  go.onclick = () => { localStorage.setItem("knows-the-box", "1"); location.replace(MEETING.url); };
+}
+</script>
+</body>
+</html>
