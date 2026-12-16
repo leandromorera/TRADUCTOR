@@ -291,6 +291,8 @@ function endedFromOutside(reason) {
   $("leave").onclick();
   fail(reason === "real-meeting"
     ? "Emma left the call because you opened a real meeting. Both were hearing you, so she was answering on top of it."
+    : reason === "someone-else"
+    ? "Emma left the call because someone else is talking in it, another page or meeting. Both were answering you."
     : "The practice call was ended from the translator panel.");
 }
 

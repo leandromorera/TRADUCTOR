@@ -207,6 +207,7 @@ class Translator:
         self.voice_stop = threading.Event()
         self.meeting = None    # {"url", "version"} for the translated meeting window
         self.practice_seen = 0.0  # last time a practice window said Emma is in the call
+        self.practice_said = collections.deque(maxlen=12)  # (time, words) of Emma's recent lines
         self.apps = None       # who uses which microphone and speaker; None while unknown
         self.history = collections.deque(maxlen=400)
         self.clients = set()
@@ -289,6 +290,8 @@ class Translator:
                 event["who"] = worker.who
                 if kind == "phrase":
                     self._remember(event)
+                    if worker.who == "they" and self._someone_else(event.get("en", "")):
+                        self.end_practice("someone-else")
                 else:
                     for old in self.history:
                         if old.get("id") == event["id"]:
@@ -452,6 +455,25 @@ class Translator:
             now = bool(joined)
         if was != now:
             self.broadcast_state()
+
+    @staticmethod
+    def _words(text):
+        return re.findall(r"[a-z']+", text.lower())
+
+    def _someone_else(self, english):
+        """True if Emma is in the call and the call just said something she did not say."""
+        if time.monotonic() - self.practice_seen >= self.PRACTICE_ALIVE:
+            return False
+        words = self._words(english)
+        if len(words) < 4:
+            return False  # "Great." or "Okay": too short to tell who said it
+        recent = [said for when, said in self.practice_said if time.monotonic() - when < 90]
+        best = max((sum(w in said for w in words) / len(words) for said in recent), default=0)
+        return best < 0.6
+
+    def practice_spoke(self, text):
+        with self.lock:
+            self.practice_said.append((time.monotonic(), set(self._words(text))))
 
     def end_practice(self, reason):
         with self.lock:
@@ -640,6 +662,7 @@ def practice_voice(text):
     if not isinstance(text, str) or not text.strip() or len(text) > 300:
         raise UserError("Write a sentence of up to 300 characters.")
     text = text.strip()
+    translator.practice_spoke(text)
     if text not in practice_cache:
         import io
         import wave

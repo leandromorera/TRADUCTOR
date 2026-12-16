@@ -14,6 +14,7 @@
   "headphones": "",
   "spanish_voice": "es-MX-DaliaNeural",
   "speak_spanish": true,
-  "original_volume": 0.25,
-  "my_voice": true
+  "original_volume": 0.5,
+  "my_voice": true,
+  "spanish_speed": 40
 }
