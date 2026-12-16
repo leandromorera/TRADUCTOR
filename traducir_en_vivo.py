@@ -155,10 +155,22 @@ class TraductorGoogle:
         self.sesion = requests.Session()
         self.params = {"client": "gtx", "sl": origen, "tl": destino, "dt": "t"}
 
-    def translate(self, texto):
-        r = self.sesion.get(self.URL, params={**self.params, "q": texto}, timeout=10)
-        r.raise_for_status()
-        return "".join(parte[0] for parte in r.json()[0] if parte and parte[0])
+    def translate(self, texto, intentos=3):
+        """Reintenta con una conexion nueva: tras mucho rato sin uso, Google cierra la conexion guardada
+        y el primer pedido falla ("Remote end closed connection")."""
+        import requests
+        for intento in range(intentos):
+            try:
+                r = self.sesion.get(self.URL, params={**self.params, "q": texto}, timeout=8)
+                if r.status_code in (429, 500, 502, 503, 504) and intento < intentos - 1:
+                    raise requests.ConnectionError(f"HTTP {r.status_code}")
+                r.raise_for_status()
+                return "".join(parte[0] for parte in r.json()[0] if parte and parte[0])
+            except (requests.ConnectionError, requests.Timeout):
+                if intento == intentos - 1:
+                    raise
+                self.sesion.close()  # descarta las conexiones guardadas, la proxima es nueva
+                time.sleep(0.3 * (intento + 1))
 
 
 class VozEspanola:
