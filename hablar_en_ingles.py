@@ -46,6 +46,8 @@ from voz import CAPTURE_SEG, LIVE_CUSHION_SEG, LiveConverter, Player, rms, synth
 from voz import _resample as voz_resample
 
 BLOCKS_PER_SEGMENT = round(BLOQUE_SEG / CAPTURE_SEG)
+MIC_SILENT_SECONDS = 3  # a microphone that sends nothing for this long is reopened
+MIC_REOPEN_TRIES = 5    # then the translator stops and the panel says why
 
 
 def wasapi_devices(p):
@@ -347,11 +349,21 @@ def main():
         blocks.put(data)
         return (None, pyaudio.paContinue)
 
-    stream = p.open(
-        format=pyaudio.paInt16, channels=channels, rate=rate, input=True,
-        input_device_index=mic["index"], frames_per_buffer=int(rate * CAPTURE_SEG),
-        stream_callback=callback,
-    )
+    def open_mic():
+        """Opens the microphone; after it was unplugged, the same device may have another number."""
+        candidates = [mic["index"]] + [d["index"] for d in wasapi_devices(p)
+                                       if d["name"] == mic["name"] and d["index"] != mic["index"]]
+        last_error = None
+        for index in candidates:
+            try:
+                return p.open(format=pyaudio.paInt16, channels=channels, rate=rate, input=True,
+                              input_device_index=index, frames_per_buffer=int(rate * CAPTURE_SEG),
+                              stream_callback=callback)
+            except Exception as e:
+                last_error = e
+        raise OSError(f"cannot open {mic['name']}: {last_error}")
+
+    stream = open_mic()
     threading.Thread(target=worker, args=(phrases, model, translator, args, players, log_path, stop, voice_mode, own_voice),
                      daemon=True).start()
 
@@ -371,6 +383,10 @@ def main():
     next_level = 0.0
     mic_peak = 0.0
     pending = []
+    # A microphone sends blocks all the time, even in silence. If they stop, it was unplugged or Windows
+    # reset it: reopen it instead of staying open without hearing you (it happened, for two days).
+    last_data = time.monotonic()
+    reopen_tries = 0
     try:
         while True:
             if args.seguir_modo and time.monotonic() >= next_check:
@@ -396,7 +412,33 @@ def main():
             except queue.Empty:
                 if not voice_mode.direct:
                     seg.agregar(np.zeros(int(SAMPLE_RATE_WHISPER * BLOQUE_SEG), dtype=np.float32))
+                if time.monotonic() - last_data > MIC_SILENT_SECONDS:
+                    reopen_tries += 1
+                    if reopen_tries > MIC_REOPEN_TRIES:
+                        print(f"MicrophoneError: {mic['name']} stopped sending sound and could not be reopened. "
+                              "Check that it is connected, then press Restart translator.", flush=True)
+                        eventos.emit("error", text=f"Your microphone ({mic['name']}) stopped sending sound and could "
+                                                   "not be reopened. Check that it is connected, then press Restart translator.")
+                        raise SystemExit(3)
+                    print(f"(microphone silent for {MIC_SILENT_SECONDS} s: reopening it, try {reopen_tries})", flush=True)
+                    if reopen_tries == 1:
+                        eventos.emit("notice", text=f"Your microphone ({mic['name']}) stopped sending sound. Reconnecting it…")
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+                    try:
+                        stream = open_mic()
+                        stream.start_stream()
+                    except Exception as e:
+                        print(f"(could not reopen the microphone: {e})", flush=True)
+                    last_data = time.monotonic()
                 continue
+            last_data = time.monotonic()
+            if reopen_tries:
+                print("(microphone back)", flush=True)
+                eventos.emit("notice", text=f"Your microphone ({mic['name']}) is back.")
+                reopen_tries = 0
             if voice_mode.direct:
                 live = converter.convert(data)
                 players[0].play_live(live)
